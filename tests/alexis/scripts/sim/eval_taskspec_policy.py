@@ -114,7 +114,8 @@ class ExpertAgent:
         e, q = obs["expert"], obs["policy"]["joint_pos"]
         cmd = self.expert.step(e["tcp_pos"][0].cpu().numpy(), parts_of(e), DT, arm_q=q[0, :5].cpu().numpy())
         goal = torch.as_tensor(cmd.tcp_goal, device=dev, dtype=torch.float32).unsqueeze(0) + origins
-        arm_q = self.ik.compute(goal, torch.tensor([cmd.yaw], device=dev), torch.tensor([cmd.tilt_weight], device=dev))
+        app = None if cmd.approach is None else torch.as_tensor(cmd.approach, device=dev, dtype=torch.float32).unsqueeze(0)
+        arm_q = self.ik.compute(goal, torch.tensor([cmd.yaw], device=dev), torch.tensor([cmd.tilt_weight], device=dev), app)
         if cmd.joint_goal is not None:
             qg = torch.as_tensor(cmd.joint_goal, device=dev, dtype=torch.float32)
             arm_q[0] = qg

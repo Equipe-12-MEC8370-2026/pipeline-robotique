@@ -1,6 +1,7 @@
 <#
 .SYNOPSIS
-  CTA demo: a trained policy (ACT P0 by default, or SmolVLA P1) picks and places the cube live in Isaac Sim, in one command.
+  CTA demo: a trained policy (ACT on the red-cube scene by default, SmolVLA, or ACT on the real-looking scene) picks and
+  places the cube live in Isaac Sim, in one command.
 
 .DESCRIPTION
   1. Starts the policy server (.venv-learn; ACT replanning every 25 steps, or SmolVLA every 50) in the background.
@@ -18,7 +19,10 @@
   # rehearsal without a window
   powershell -ExecutionPolicy Bypass -File scripts\demo\run_demo.ps1 -Headless -Count 2
 .EXAMPLE
-  # same demo with the SmolVLA policy (P1: replans every 50 steps)
+  # model trained in the real-looking scene (orange cube, white zone anywhere; evaluated trials: seed 7)
+  powershell -ExecutionPolicy Bypass -File scripts\demo\run_demo.ps1 -Policy act_reel -Seed 7 -Trials "7,25,14,46"
+.EXAMPLE
+  # same demo with the SmolVLA policy (replans every 50 steps)
   powershell -ExecutionPolicy Bypass -File scripts\demo\run_demo.ps1 -Policy smolvla -Seed 7 -Trials "0,41,44"
 #>
 param(
@@ -26,15 +30,17 @@ param(
     [int]$Ood = 1,                   # how many of them outside the training range
     [int]$Seed = -1,                 # -1 = random
     [string]$Trials = "",            # explicit trial ids, e.g. "0,14,47" (with -Seed 7: the evaluated ones)
-    [ValidateSet("act", "smolvla")][string]$Policy = "act",  # preset: checkpoint + replanning of the evaluated model
+    [ValidateSet("act", "smolvla", "act_reel")][string]$Policy = "act",  # preset: checkpoint + replanning (+ scene) of the evaluated model
     [int]$NActionSteps = 0,          # 0 = the preset's value (ACT 25, SmolVLA 50)
     [string]$Ckpt = "",              # "" = the preset's checkpoint
     [switch]$Headless
 )
 
 $presets = @{
-    act     = @{ ckpt = "outputs/train/act_p0/checkpoints/last/pretrained_model"; steps = 25; name = "ACT (P0)" }
-    smolvla = @{ ckpt = "outputs/train/smolvla_p1/checkpoints/last/pretrained_model"; steps = 50; name = "SmolVLA (P1)" }
+    act     = @{ ckpt = "outputs/train/act_p0/checkpoints/last/pretrained_model"; steps = 25; name = "ACT (cube rouge)" }
+    smolvla = @{ ckpt = "outputs/train/smolvla_p1/checkpoints/last/pretrained_model"; steps = 50; name = "SmolVLA (cube rouge)" }
+    # real-looking scene (orange cube, white zone anywhere, wooden table, wrist camera on the printed mount)
+    act_reel = @{ ckpt = "outputs/train/act_p4/checkpoints/last/pretrained_model"; steps = 25; name = "ACT (scene reelle)"; variant = "real" }
 }
 if (-not $Ckpt) { $Ckpt = $presets[$Policy].ckpt }
 if ($NActionSteps -le 0) { $NActionSteps = $presets[$Policy].steps }
@@ -88,6 +94,7 @@ try {
         $simArgs += @("--n_train", "$($Count - $Ood)", "--n_ood", "$Ood")
         Write-Host "[demo] seed $Seed, $Count trials ($Ood outside the training range)"
     }
+    if ($presets[$Policy].variant) { $simArgs += @("--variant", $presets[$Policy].variant) }
     if ($Headless) { $simArgs += "--headless" } else { $simArgs += @("--viz", "kit") }
 
     $env:PYTHONPATH = Join-Path $Repo "src"

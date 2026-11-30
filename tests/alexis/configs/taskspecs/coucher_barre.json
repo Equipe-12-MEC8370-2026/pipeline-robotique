@@ -1,0 +1,20 @@
+{
+  "task_id": "coucher_barre",
+  "instruction": {"fr": "Couche la barre debout et pose-la dans la zone.",
+                  "en": "Lay the standing bar down and put it in the zone."},
+  "frame": "hand-written (no video): robot env frame of the CTA-SO101 scenes, base at the origin, workspace +x, table top z = 0 (m, deg)",
+  "objects": [
+    {"id": "barre", "shape": "box", "size_m": [0.06, 0.025, 0.025], "mass_kg": 0.02,
+     "initial": {"x": 0.21, "y": -0.07, "yaw_deg": 0.0, "posture": "upright", "z_base": 0.0},
+     "description": "bar 60 x 25 x 25 mm standing on the table"}
+  ],
+  "steps": [
+    {"index": 0, "object": "barre", "hand": "unknown", "hand_confidence": 0.0, "t_grasp": 1.0, "t_release": 4.0, "phases": [],
+     "goal": {"pose": {"x": 0.21, "y": 0.10, "yaw_deg": 0.0, "posture": "lying", "z_base": 0.0},
+              "relation": {"type": "on_table"}, "tolerance_xy_m": 0.02, "tolerance_yaw_deg": 180.0}}
+  ],
+  "success": ["barre lying in the zone, released"],
+  "signals": {},
+  "source": {"hand_written": true, "date": "2026-11-26", "why": "gesture library: lay a part down (upright -> lying)"},
+  "schema_version": "0.3"
+}

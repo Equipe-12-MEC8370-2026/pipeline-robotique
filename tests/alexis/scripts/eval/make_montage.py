@@ -17,7 +17,7 @@ from pathlib import Path
 FONT = "C\\:/Windows/Fonts/arial.ttf"
 W, H, FPS = 1280, 480, 30
 FR_OUTCOME = {"success": "réussi", "never_lifted": "cube jamais soulevé", "cube_off_table": "cube tombé de la table",
-              "in_target_no_success": "dans la cible, non relâché", "held_at_timeout": "encore tenu à la fin",
+              "in_target_no_success": "dans la zone, critère de fin non atteint", "held_at_timeout": "encore tenu à la fin",
               "placed_outside": "posé hors cible"}
 
 

@@ -192,6 +192,79 @@ def jitter_attached_camera(
     )
 
 
+def place_cube_and_target(
+    env,
+    env_ids: torch.Tensor | None,
+    cube_cfg: SceneEntityCfg,
+    target_cfg: SceneEntityCfg,
+    region: dict,
+    yaw_range: tuple[float, float],
+    min_dist: float,
+    cube_z: float,
+    target_z: float,
+    fixed: dict | None = None,
+):
+    """Place the cube and the target zone ANYWHERE in one shared workspace ``region`` (env frame, absolute metres:
+    {"x": (lo, hi), "y": (lo, hi)}), centres at least ``min_dist`` apart (rejection sampling), cube yaw uniform in
+    ``yaw_range``. ``fixed`` = {"cube": (x, y, yaw), "target": (x, y)} forces one layout (evaluation trials)."""
+    if env_ids is None:
+        env_ids = torch.arange(env.num_envs, device=env.device)
+    cube, tgt = env.scene[cube_cfg.name], env.scene[target_cfg.name]
+    dev = env.device
+    o = env.scene.env_origins[env_ids]
+    n = len(env_ids)
+    cpos = torch.zeros(n, 3, device=dev)
+    tpos = torch.zeros(n, 3, device=dev)
+    yaw = torch.zeros(n, device=dev)
+    for k in range(n):
+        if fixed is not None:
+            cx, cy, cyaw = fixed["cube"]
+            tx, ty = fixed["target"]
+        else:
+            for _ in range(1000):
+                cx, cy, tx, ty = (region[a][0] + torch.rand(1).item() * (region[a][1] - region[a][0])
+                                  for a in ("x", "y", "x", "y"))
+                if math.hypot(cx - tx, cy - ty) >= min_dist:
+                    break
+            else:
+                raise RuntimeError("place_cube_and_target: no layout found (region too small for min_dist)")
+            cyaw = yaw_range[0] + torch.rand(1).item() * (yaw_range[1] - yaw_range[0])
+        cpos[k] = torch.tensor([cx, cy, cube_z], device=dev)
+        tpos[k] = torch.tensor([tx, ty, target_z], device=dev)
+        yaw[k] = cyaw
+    zeros = torch.zeros(n, device=dev)
+    cq = math_utils.quat_from_euler_xyz(zeros, zeros, yaw)
+    tq = torch.tensor([0.0, 0.0, 0.0, 1.0], device=dev).repeat(n, 1)
+    # same writers as isaaclab.envs.mdp.reset_root_state_uniform
+    cube.write_root_pose_to_sim_index(root_pose=torch.cat([cpos + o, cq], dim=-1), env_ids=env_ids)
+    cube.write_root_velocity_to_sim_index(root_velocity=torch.zeros(n, 6, device=dev), env_ids=env_ids)
+    tgt.write_root_pose_to_sim_index(root_pose=torch.cat([tpos + o, tq], dim=-1), env_ids=env_ids)
+    tgt.write_root_velocity_to_sim_index(root_velocity=torch.zeros(n, 6, device=dev), env_ids=env_ids)
+
+
+def place_on_support(env, env_ids: torch.Tensor | None, asset_cfg: SceneEntityCfg, support_cfg: SceneEntityCfg,
+                     offset_xy: Sequence[float], surface_dz: float, half_height: float, jitter: Sequence[float]):
+    """Reset event (AFTER the support's): put the part on its support as it is now (top face or cavity floor), at
+    ``offset_xy`` in the support's frame, +- ``jitter`` (x, y, yaw), resting (1 mm above)."""
+    if env_ids is None:
+        env_ids = torch.arange(env.num_envs, device=env.device)
+    part, sup = env.scene[asset_cfg.name], env.scene[support_cfg.name]
+    dev, n = env.device, len(env_ids)
+    sp = sup.data.root_pos_w.torch[env_ids]
+    sq = sup.data.root_quat_w.torch[env_ids]
+    jx, jy, jyaw = jitter
+    off = torch.tensor([*offset_xy, 0.0], device=dev).repeat(n, 1)
+    off[:, 0] += (torch.rand(n, device=dev) * 2 - 1) * jx
+    off[:, 1] += (torch.rand(n, device=dev) * 2 - 1) * jy
+    pos = sp + math_utils.quat_apply(sq, off)
+    pos[:, 2] = sp[:, 2] + surface_dz + half_height + 0.001
+    yaw = (torch.rand(n, device=dev) * 2 - 1) * jyaw
+    zeros = torch.zeros(n, device=dev)
+    q = math_utils.quat_mul(sq, math_utils.quat_from_euler_xyz(zeros, zeros, yaw))
+    part.write_root_pose_to_sim_index(root_pose=torch.cat([pos, q], dim=-1), env_ids=env_ids)
+    part.write_root_velocity_to_sim_index(root_velocity=torch.zeros(n, 6, device=dev), env_ids=env_ids)
+
+
 def randomize_mdl_color(
     env,
     env_ids: torch.Tensor | None,
@@ -345,7 +418,7 @@ def taskspec_success(env, ee_frame_cfg: SceneEntityCfg, layout: dict, max_speed:
     the pose change between two calls, as in profile_stack_success (PhysX velocities jitter for stacked parts)."""
     from cta_learn.retarget.layout import task_success
 
-    names = list(layout["order"])
+    names = list(layout["order"]) + [f for f in layout.get("fixtures", []) if f not in layout["order"]]
     o = env.scene.env_origins
     frame = env.scene[ee_frame_cfg.name]
     tcp = frame.data.target_pos_w.torch[:, frame_index(frame, "tcp"), :] - o

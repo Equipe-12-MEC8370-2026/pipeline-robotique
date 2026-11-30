@@ -88,6 +88,7 @@ class ExpertCommand:
     phase: str
     joint_goal: np.ndarray | None = None  # (5,) arm joint targets in rad (ready phase only)
     tilt_weight: float = 0.03       # how strongly the IK keeps the gripper vertical (high near the table)
+    approach: np.ndarray | None = None   # (3,) desired approach axis, world; None = straight down
 
 
 # Phases where the gripper must be vertical (close to the cube / target); elsewhere verticality is relaxed.

@@ -1,0 +1,20 @@
+# Adaptation of the pin-insertion task to the SO-101 (reviewed by a human; read by cta_learn.retarget.layout).
+# The TaskSpec is hand-written at robot scale (2026-11-26, user: « Goupille est correcte, choisis des dimensions
+# adaptées au SO-101 »), so sizes are kept as they are (no default scaling to 25 mm):
+#   pin d 12 mm x 60 mm (grasped high: the fingers stay above the block when it is inserted), 10 g;
+#   block 50 x 50 x 25 mm, clamped (fixture), blind hole d 14 mm (1 mm radial clearance), 20 mm deep, 2 mm chamfer.
+# Places: the pin standing on the right of the workspace, the block on the left (the cube task's target zone), both drawn
+# again at every episode; the pin's yaw is irrelevant (round), drawn over a full turn.
+objects:
+  goupille:
+    size_m: [0.06, 0.012, 0.012]
+    mass_kg: 0.01
+    start_xyyaw: [0.25, -0.07, 0.0]
+    range: [0.025, 0.03, 3.14159]
+    range_ood: [0.035, 0.045, 3.14159]
+  bloc_perce:
+    size_m: [0.05, 0.05, 0.025]
+    mass_kg: 0.1
+    start_xyyaw: [0.21, 0.10, 0.0]
+    range: [0.02, 0.025, 0.5236]
+    range_ood: [0.03, 0.035, 0.7854]

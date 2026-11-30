@@ -1,0 +1,51 @@
+{
+  "task_id": "insertion_goupille",
+  "instruction": {
+    "fr": "Prends la goupille et insère-la dans le trou du bloc.",
+    "en": "Pick up the pin and insert it into the hole of the block."
+  },
+  "frame": "hand-written (no video): robot env frame of the CTA-SO101 scenes, base at the origin, workspace +x, table top z = 0 (m, deg)",
+  "objects": [
+    {
+      "id": "goupille",
+      "shape": "cylinder",
+      "size_m": [0.06, 0.012, 0.012],
+      "mass_kg": 0.01,
+      "initial": {"x": 0.25, "y": -0.07, "yaw_deg": 0.0, "posture": "upright", "z_base": 0.0},
+      "description": "steel-like pin, d 12 mm x 60 mm, standing on the table"
+    },
+    {
+      "id": "bloc_perce",
+      "shape": "box",
+      "size_m": [0.05, 0.05, 0.025],
+      "mass_kg": 0.1,
+      "initial": {"x": 0.21, "y": 0.10, "yaw_deg": 0.0, "posture": "lying", "z_base": 0.0},
+      "description": "drilled block clamped to the table: blind hole d 14 mm (1 mm radial clearance), 20 mm deep, 2 mm entry chamfer",
+      "fixture": true,
+      "holes": [
+        {"id": "trou", "xy_m": [0.0, 0.0], "diameter_m": 0.014, "depth_m": 0.02, "chamfer_m": 0.002}
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "index": 0,
+      "object": "goupille",
+      "hand": "unknown",
+      "hand_confidence": 0.0,
+      "t_grasp": 1.0,
+      "t_release": 4.0,
+      "phases": [],
+      "goal": {
+        "pose": {"x": 0.21, "y": 0.10, "yaw_deg": 0.0, "posture": "upright", "z_base": 0.005},
+        "relation": {"type": "inserted_in", "ref": "bloc_perce", "hole": "trou"},
+        "tolerance_xy_m": 0.002,
+        "tolerance_yaw_deg": 180.0
+      }
+    }
+  ],
+  "success": ["goupille upright, inserted in hole 'trou' of bloc_perce (bottom >= 15 mm deep, on the hole axis), released"],
+  "signals": {},
+  "source": {"hand_written": true, "date": "2026-11-26", "why": "first insertion gesture, validated in simulation before any video"},
+  "schema_version": "0.3"
+}
