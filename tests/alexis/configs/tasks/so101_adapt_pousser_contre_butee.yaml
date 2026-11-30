@@ -1,0 +1,18 @@
+# Push against a stop, hand-written at robot scale (2026-11-26, « Pousser contre une butée »).
+# Plate 60 x 45 x 20 mm (45 mm: too wide to grasp) starts in front of the robot, turned +-20 deg; a fence 120 x 15 x
+# 30 mm is clamped across the push direction (yaw 90 deg: its +y face looks at the robot), both drawn at every episode.
+check_reach: false   # pushing is done low and with a horizontal motion: no vertical-insertion requirement
+objects:
+  plaque:
+    size_m: [0.06, 0.045, 0.02]
+    mass_kg: 0.05
+    start_xyyaw: [0.22, 0.0, 0.0]
+    range: [0.01, 0.02, 0.3491]
+    range_ood: [0.015, 0.03, 0.5236]
+  butee:
+    size_m: [0.12, 0.03, 0.015]
+    start_posture: on_edge
+    mass_kg: 0.2
+    start_xyyaw: [0.305, 0.0, 1.5708]
+    range: [0.005, 0.01, 0.1745]
+    range_ood: [0.01, 0.015, 0.2618]

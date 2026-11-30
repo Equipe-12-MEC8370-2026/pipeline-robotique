@@ -8,10 +8,14 @@ its results are published). Differences, all visual:
   - orange cube, white paper zone, wooden table (texture cropped from the user's photo), colours measured on the
     user's photos and lightly randomised;
   - front camera (same IMX335 fisheye as the wrist, undistorted on the real side to a 90 deg pinhole) moved closer,
-    option "D" chosen by the user on renders (2026-11-24): the real table is not deep. Jittered as in P0.
+    option "D" chosen by the user on renders (2026-11-24): the real table is not deep. Jittered as in the first scene;
+  - cube AND zone anywhere in one shared workspace, both sides of the robot, centres >= MIN_SEPARATION apart (user,
+    2026-11-24: "pas forcément seulement à la droite du robot"); the first scene kept the zone on one side.
 """
 
 from __future__ import annotations
+
+import math
 
 import isaaclab.sim as sim_utils
 from isaaclab.assets import AssetBaseCfg
@@ -23,7 +27,7 @@ from isaaclab.utils import configclass
 from cta_learn import REPO_ROOT
 from cta_learn.core.geometry import look_at_quat
 from cta_learn.sim import mdp
-from cta_learn.sim.tasks.pick_place import EventCfg, PickPlaceEnvCfg, PickPlaceSceneCfg, _pinhole
+from cta_learn.sim.tasks.pick_place import CUBE_SIZE, EventCfg, PickPlaceEnvCfg, PickPlaceSceneCfg, _pinhole
 from cta_learn.sim.wrist_mount import MOUNT_USD, WRIST_JITTER, mat_to_quat_xyzw, mount_transform, wrist_camera_offset
 
 TASK_ID = "CTA-SO101-PickPlaceReal-v0"
@@ -36,6 +40,14 @@ CUBE_ORANGE_LOW, CUBE_ORANGE_HIGH = (0.70, 0.08, 0.0), (0.95, 0.20, 0.02)
 # Zone: plain white printer paper (not photographed): off-white, randomised in brightness.
 PAPER_LOW, PAPER_HIGH = (0.62, 0.62, 0.58), (0.92, 0.92, 0.90)
 PAPER_WHITE = (0.80, 0.80, 0.77)
+
+# Shared workspace for the cube and the zone centres (env frame, m). Inside what the expert reached in the first scene (cube
+# x 0.16-0.28 / y -0.16-0.04 out-of-range trials, zone y 0.09-0.15), mirrored to both sides (the arm is symmetric).
+WORKSPACE = {"x": (0.16, 0.28), "y": (-0.15, 0.15)}
+CUBE_YAW = (-math.radians(45), math.radians(45))
+MIN_SEPARATION = 0.10  # m between the cube and zone centres: a real transport, the cube never starts on the zone
+CUBE_Z = CUBE_SIZE / 2 + 0.001  # as pick_place.PickPlaceSceneCfg.cube
+TARGET_Z = 0.0011
 
 _T = mount_transform()
 MOUNT_POS = tuple(float(v) for v in _T[:3, 3])
@@ -75,6 +87,21 @@ class PickPlaceRealSceneCfg(PickPlaceSceneCfg):
 @configclass
 class PickPlaceRealEventCfg(EventCfg):
     table_color = None  # the grey cuboid is hidden under the wooden top
+    cube = None  # replaced by `place` (cube and zone drawn together in the shared workspace)
+    target = None
+    place = EventTerm(
+        func=mdp.place_cube_and_target,
+        mode="reset",
+        params={
+            "cube_cfg": SceneEntityCfg("cube"),
+            "target_cfg": SceneEntityCfg("target"),
+            "region": WORKSPACE,
+            "yaw_range": CUBE_YAW,
+            "min_dist": MIN_SEPARATION,
+            "cube_z": CUBE_Z,
+            "target_z": TARGET_Z,
+        },
+    )
     front_camera = EventTerm(
         func=mdp.jitter_camera_pose,
         mode="reset",

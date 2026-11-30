@@ -53,6 +53,38 @@ $env:PYTHONPATH = "$PWD\src"; & ..\isaacsim-env\Scripts\python.exe scripts\sim\g
 bash scripts/pipelines/p4_real_chain.sh 200
 ```
 
+### Bibliothèque de gestes (nouveau)
+
+Chaque geste (`src/cta_learn/datagen/gestures.py`) calcule son plan à partir des dimensions et positions de la TaskSpec,
+ou refuse la tâche avec la raison (`GestureMissing`) ; `src/cta_learn/datagen/stack_expert.py` l'exécute en boucle fermée.
+Tout est **en simulation, avec un expert scripté** : pas de politique entraînée sur ces gestes, pas d'essai sur le vrai robot.
+
+| Geste | Tâche (`configs/tasks/so101_<tâche>.yaml`) | Expert en simulation |
+| --- | --- | --- |
+| Insérer une goupille (`insert_peg`) | `insertion_goupille` (Ø12 × 60 mm, trou Ø14) | 20/20 ; goupille de 45 mm : 10/10 |
+| Déposer dans un bac (`place_in`) | `rangement_bac` | 20/20 |
+| Prendre sur un support (`start_on`) | `prise_sur_cale`, `prise_sur_ratelier` | 20/20 et 20/20 |
+| Pousser contre une butée (`push_to_stop`) | `pousser_contre_butee` | 20/20 |
+| Retourner, couchée → debout (`flip_up`) | `retourner_barre` (60 × 25 mm) | 20/20 ; 45 × 25 : 10/10 ; 80 × 20 : 10/10 puis 2/3 (autre graine) |
+| Coucher, debout → couchée (`lay_down`) | `coucher_barre` (60 × 25 mm) | 20/20 ; 80 × 20 : 10/10 ; 45 × 25 : 10/10 |
+
+Les graines de ces essais ont aussi servi à la mise au point des gestes.
+
+**Limites connues**
+
+- **`flip_up` : ne pas utiliser sur le vrai robot ni pour générer des démos.** Pince horizontale, le support de caméra
+  poignet est ~55 mm sous le TCP ; sans collision en simulation, il passe sous la table (jusqu'à −32 mm avec la barre de
+  45 mm, −11 mm avec celle de 60 mm). À corriger. Les 9 autres tâches mesurées restent à 52 mm ou plus.
+- `flip_up`, barre de 80 mm : échec intermittent (barre coincée contre la table).
+- Enveloppes de portée mesurées en simulation (`configs/embodiments/so101_*_envelope.json`) ; les seuils de
+  l'enveloppe horizontale (5 mm / 3°) ont été choisis après la mesure.
+
+```powershell
+# Essai d'un geste (CTA_LOOK=real : aspect du montage réel)
+$env:PYTHONPATH = "$PWD\src"; $env:CTA_LOOK = "real"; $env:CTA_LAYOUT = "configs/tasks/so101_coucher_barre.yaml"
+& ..\isaacsim-env\Scripts\python.exe scripts\sim\gen_taskspec_demos.py --headless --enable_cameras --attempts 20 --debug_videos 3
+```
+
 ## Interface locale
 
 `Lancer_interface.bat` ouvre l'interface Streamlit (`app/`, guide `app/README.md`, environnement `.venv-app`).

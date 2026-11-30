@@ -1,0 +1,51 @@
+{
+  "task_id": "rangement_bac",
+  "instruction": {
+    "fr": "Prends le cube et dépose-le dans le bac.",
+    "en": "Pick up the cube and put it in the bin."
+  },
+  "frame": "hand-written (no video): robot env frame of the CTA-SO101 scenes, base at the origin, workspace +x, table top z = 0 (m, deg)",
+  "objects": [
+    {
+      "id": "cube",
+      "shape": "box",
+      "size_m": [0.03, 0.03, 0.03],
+      "mass_kg": 0.03,
+      "initial": {"x": 0.25, "y": -0.07, "yaw_deg": 0.0, "posture": "lying", "z_base": 0.0},
+      "description": "30 mm cube, as in the first cube task"
+    },
+    {
+      "id": "bac",
+      "shape": "box",
+      "size_m": [0.10, 0.08, 0.04],
+      "mass_kg": 0.1,
+      "initial": {"x": 0.20, "y": 0.10, "yaw_deg": 0.0, "posture": "lying", "z_base": 0.0},
+      "description": "open-top bin clamped to the table: outside 100 x 80 x 40 mm, walls and floor 3 mm",
+      "fixture": true,
+      "cavities": [
+        {"id": "interieur", "xy_m": [0.0, 0.0], "size_m": [0.094, 0.074], "depth_m": 0.037}
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "index": 0,
+      "object": "cube",
+      "hand": "unknown",
+      "hand_confidence": 0.0,
+      "t_grasp": 1.0,
+      "t_release": 4.0,
+      "phases": [],
+      "goal": {
+        "pose": {"x": 0.20, "y": 0.10, "yaw_deg": 0.0, "posture": "lying", "z_base": 0.003},
+        "relation": {"type": "placed_in", "ref": "bac", "cavity": "interieur"},
+        "tolerance_xy_m": 0.04,
+        "tolerance_yaw_deg": 180.0
+      }
+    }
+  ],
+  "success": ["cube resting on the floor of the bin's cavity, released"],
+  "signals": {},
+  "source": {"hand_written": true, "date": "2026-11-26", "why": "third gesture of the library (place_in), validated in simulation before any video"},
+  "schema_version": "0.3"
+}

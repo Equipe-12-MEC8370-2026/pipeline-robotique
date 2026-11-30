@@ -137,3 +137,23 @@ def test_wilson_and_summary():
     assert s["all"]["successes"] == 3 and s["train_range"]["n"] == 4 and s["out_of_range"]["successes"] == 1
     exp = [{"trial": i, "outcome": "success"} for i in range(6)]
     assert M.paired_table(recs, exp) == {"policy_ok__expert_ok": 3, "policy_fail__expert_ok": 3}
+
+
+def test_make_trials_region_shared_workspace():
+    import math as _m
+
+    region = {"x": (0.16, 0.28), "y": (-0.15, 0.15)}
+    ood = {"x": (0.14, 0.30), "y": (-0.17, 0.17)}
+    yaw, ood_yaw = (-_m.radians(45), _m.radians(45)), (-_m.radians(60), _m.radians(60))
+    trials = M.make_trials_region(40, 10, 7, region, ood, yaw, ood_yaw, 0.10)
+    assert trials == M.make_trials_region(40, 10, 7, region, ood, yaw, ood_yaw, 0.10)  # deterministic
+    assert [t["split"] for t in trials] == ["train_range"] * 40 + ["out_of_range"] * 10
+    train_box = {"x": region["x"], "y": region["y"], "yaw": yaw}
+    for t in trials:
+        c, g = t["cube"], t["target"]
+        assert t["absolute"]
+        assert _m.hypot(c["x"] - g["x"], c["y"] - g["y"]) >= 0.10
+        assert region["x"][0] <= g["x"] <= region["x"][1] and region["y"][0] <= g["y"] <= region["y"][1]
+        assert M._inside(c, train_box) == (t["split"] == "train_range")
+    # the zone really goes to both sides of the robot
+    assert min(t["target"]["y"] for t in trials) < -0.05 and max(t["target"]["y"] for t in trials) > 0.05

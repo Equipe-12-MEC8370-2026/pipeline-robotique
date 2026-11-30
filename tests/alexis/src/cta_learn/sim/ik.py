@@ -75,7 +75,8 @@ class TcpIK:
         quat = self.robot.data.body_link_quat_w.torch[:, self.body_idx]
         return pos + mu.quat_apply(quat, self.tcp_off.expand(pos.shape[0], 3)), quat
 
-    def compute(self, tcp_goal_w: torch.Tensor, yaw: torch.Tensor, tilt_weight: torch.Tensor | None = None) -> torch.Tensor:
+    def compute(self, tcp_goal_w: torch.Tensor, yaw: torch.Tensor, tilt_weight: torch.Tensor | None = None,
+                approach: torch.Tensor | None = None) -> torch.Tensor:
         """One DLS step. ``tilt_weight`` (per env) scales how strongly the approach axis must point down;
         the yaw about the vertical keeps weight ``rot_weight``. Position always has weight 1.
 
@@ -94,7 +95,10 @@ class TcpIK:
         a = R @ self.u_local                       # approach axis, world
         xw = R @ self._R_local[:, 0]               # closing axis, world
         z = torch.tensor([0.0, 0.0, 1.0], device=self.device).expand(n, 3)
-        tilt_err = torch.linalg.cross(a, -z, dim=1)           # rotate approach axis toward straight down
+        # desired approach axis: straight down by default; ``approach`` (n, 3) for a tilted / horizontal gripper (the
+        # turn-over gesture, 2026-11-26). With a 5-axis arm it must lie in the arm's vertical plane.
+        a_d = -z if approach is None else approach / torch.linalg.norm(approach, dim=1, keepdim=True).clamp_min(1e-9)
+        tilt_err = torch.linalg.cross(a, a_d, dim=1)          # rotate the approach axis toward the desired one
         x_h = xw.clone()
         x_h[:, 2] = 0.0
         x_h = x_h / torch.linalg.norm(x_h, dim=1, keepdim=True).clamp_min(1e-6)
@@ -104,7 +108,7 @@ class TcpIK:
         # diagnostics (recorded with the episodes)
         self.last_pos_err = torch.linalg.norm(pos_err, dim=1)
         self.last_yaw_err = yaw_angle
-        self.last_tilt = torch.acos((-a[:, 2]).clamp(-1, 1))
+        self.last_tilt = torch.acos((a * a_d).sum(1).clamp(-1, 1))   # angle to the desired approach axis
 
         tw = self.w[3] if tilt_weight is None else tilt_weight.view(n, 1, 1)
         zz = z.unsqueeze(2) * z.unsqueeze(1)

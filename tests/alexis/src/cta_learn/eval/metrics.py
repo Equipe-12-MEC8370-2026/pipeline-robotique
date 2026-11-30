@@ -42,6 +42,33 @@ def make_trials(n_train: int, n_ood: int, seed: int) -> list[dict]:
     return trials
 
 
+def make_trials_region(n_train: int, n_ood: int, seed: int, region: dict, ood_region: dict, yaw: tuple,
+                       ood_yaw: tuple, min_dist: float) -> list[dict]:
+    """Like :func:`make_trials` for a scene where the cube and the zone share one workspace (real-look scene): ABSOLUTE env
+    coordinates (``"absolute": True``). Train: cube and zone in ``region``, cube yaw in ``yaw``. Out of range: the
+    cube in ``ood_region`` / ``ood_yaw`` but not inside the training box, the zone in ``region``. Centres always at
+    least ``min_dist`` apart."""
+    rng = np.random.default_rng(seed)
+    train_box = {"x": region["x"], "y": region["y"], "yaw": yaw}
+    ood_box = {"x": ood_region["x"], "y": ood_region["y"], "yaw": ood_yaw}
+
+    def pair(cube_box):
+        while True:
+            cube = _uniform(rng, cube_box)
+            if cube_box is ood_box and _inside(cube, train_box):
+                continue
+            target = _uniform(rng, {"x": region["x"], "y": region["y"]})
+            if math.hypot(cube["x"] - target["x"], cube["y"] - target["y"]) >= min_dist:
+                return cube, target
+
+    trials = []
+    for i in range(n_train + n_ood):
+        split = "train_range" if i < n_train else "out_of_range"
+        cube, target = pair(train_box if i < n_train else ood_box)
+        trials.append({"trial": i, "split": split, "absolute": True, "cube": cube, "target": target})
+    return trials
+
+
 def clip_to_limits(action: np.ndarray, lower: np.ndarray, upper: np.ndarray) -> tuple[np.ndarray, bool]:
     """Clip a joint-position command (rad) to the hard joint limits; also report whether it had to."""
     a = np.asarray(action, dtype=np.float64)

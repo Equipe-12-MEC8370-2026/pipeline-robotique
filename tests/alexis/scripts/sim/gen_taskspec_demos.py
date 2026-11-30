@@ -25,6 +25,8 @@ parser.add_argument("--debug_videos", type=int, default=0, help="also save the f
 parser.add_argument("--seed", type=int, default=0)
 parser.add_argument("--ood", action="store_true", help="out-of-range start poses (use_ood_ranges)")
 parser.add_argument("--tag", type=str, default="", help="suffix of the report name")
+parser.add_argument("--no_gravity", type=str, nargs="*", default=[],
+                    help="TEST ONLY: parts without gravity (e.g. a pin that must be PUSHED down, not fall down)")
 AppLauncher.add_app_launcher_args(parser)
 args = parser.parse_args()
 app = AppLauncher(args).app
@@ -42,14 +44,14 @@ import torch  # noqa: E402
 import cta_learn.sim.tasks  # noqa: E402,F401
 from cta_learn import REPO_ROOT  # noqa: E402
 from cta_learn.datagen.episode_io import EpisodeWriter, list_episodes  # noqa: E402
-from cta_learn.datagen.gestures import plan_task  # noqa: E402
+from cta_learn.datagen.gestures import gesture_name, plan_task  # noqa: E402
 from cta_learn.datagen.pick_place_expert import yaw_from_quat_xyzw  # noqa: E402
 from cta_learn.datagen.stack_expert import PHASES, StackExpert, StackParams  # noqa: E402
 from cta_learn.retarget.layout import task_success  # noqa: E402
 from cta_learn.sim.ik import TcpIK  # noqa: E402
 from cta_learn.sim.tasks import pick_place as p0  # noqa: E402
 from cta_learn.sim.tasks.pick_place import ARM_JOINTS, CAM_H, CAM_W  # noqa: E402
-from cta_learn.sim.tasks.taskspec_task import TASK_ID, TaskSpecEnvCfg, layout_path  # noqa: E402
+from cta_learn.sim.tasks.taskspec_task import TASK_ID, TaskSpecEnvCfg, all_parts, layout_path  # noqa: E402
 
 DT = 1 / 30
 GRIPPER_SPEED = 3.0  # rad/s
@@ -59,8 +61,14 @@ cfg.scene.num_envs = args.num_envs
 cfg.seed = args.seed
 if args.ood:
     cfg.use_ood_ranges()
+for k in args.no_gravity:   # test harness only (never for recorded demos)
+    getattr(cfg.scene, k).spawn.rigid_props.disable_gravity = True
+    getattr(cfg.scene, k).spawn.rigid_props.linear_damping = 5.0    # no drift once released
+    getattr(cfg.scene, k).spawn.rigid_props.angular_damping = 5.0
+    assert not args.record, "--no_gravity is a physics test, not for demos"
 LAYOUT = cfg.layout
-NAMES = list(LAYOUT["order"])
+NAMES = list(LAYOUT["order"])          # moved parts
+ALL = all_parts(LAYOUT)                # + fixtures (the expert needs where the hole is)
 TCP_OFFSET = (p0.FIXED_FINGER_INNER_X + 0.005 + LAYOUT["grasp_width_m"] / 2, 0.0, p0.FIXED_FINGER_TIP_Z + 0.010)
 
 
@@ -80,6 +88,47 @@ ik = TcpIK(robot, ARM_JOINTS, TCP_OFFSET, dt=DT)
 rng = np.random.default_rng(args.seed)
 n, origins = env.num_envs, env.scene.env_origins
 plans = plan_task(LAYOUT)
+
+
+def _mount_points_link():
+    """Points of the wrist camera mount (plate, camera board, lens) in the gripper link frame, or None (scene without
+    the mount). The mount is visual only (no collision with the table): recorded so a gesture that would put it, or
+    the wrist camera, below the table top can be found (2026-11-26)."""
+    if not hasattr(env.scene.cfg, "camera_mount") or getattr(env.scene.cfg, "camera_mount", None) is None:
+        return None
+    from pxr import Usd, UsdGeom
+
+    from cta_learn.sim.wrist_mount import MOUNT_USD, mount_transform
+    st = Usd.Stage.Open(str(MOUNT_USD))
+    xc, pts = UsdGeom.XformCache(), []
+    for prim in st.Traverse():
+        if prim.IsA(UsdGeom.Mesh):
+            m = np.array(xc.GetLocalToWorldTransform(prim))
+            pts.append(np.array(UsdGeom.Mesh(prim).GetPointsAttr().Get()) @ m[:3, :3] + m[3, :3])
+    pts = np.unique(np.round(np.concatenate(pts), 4), axis=0)          # 0.1 mm grid
+    t = mount_transform()
+    return pts @ t[:3, :3].T + t[:3, 3]
+
+
+MOUNT_PTS = _mount_points_link()
+if MOUNT_PTS is not None:
+    from cta_learn.sim.wrist_mount import wrist_camera_offset
+    WRIST_CAM_LINK = wrist_camera_offset()[0]
+GRIPPER_BODY = list(robot.data.body_names).index("gripper")
+
+
+def wrist_clearance(i) -> dict:
+    """Lowest point of the camera mount and wrist camera position, env frame (table top z = 0)."""
+    out = {}
+    if MOUNT_PTS is not None:   # (the camera sensor's pos_w stayed frozen at its first value: computed here instead)
+        pos = (robot.data.body_link_pos_w.torch[i, GRIPPER_BODY] - origins[i]).cpu().numpy()
+        x, y, z, w = robot.data.body_link_quat_w.torch[i, GRIPPER_BODY].cpu().numpy()   # XYZW
+        rot = np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+                        [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+                        [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
+        out["mount_min_z"] = np.float32((MOUNT_PTS @ rot.T + pos)[:, 2].min())
+        out["wrist_cam_pos"] = (rot @ np.asarray(WRIST_CAM_LINK) + pos).astype(np.float32)   # nominal optical centre
+    return out
 print(f"[gestures] {layout_path().name}: " + "; ".join(f"{p.obj} -> {p.support or 'table'}" for p in plans), flush=True)
 
 next_index = len(list_episodes(out_dir)) if args.record else 0
@@ -103,7 +152,7 @@ def up_axis(q) -> np.ndarray:
 
 def parts_of(e, i) -> dict:
     out = {}
-    for k in NAMES:
+    for k in ALL:
         q = e[f"{k}_quat"][i].cpu().numpy()
         out[k] = (e[f"{k}_pos"][i].cpu().numpy(), yaw_from_quat_xyzw(q), up_axis(q))
     return out
@@ -111,12 +160,12 @@ def parts_of(e, i) -> dict:
 
 def diagnose(e, i) -> dict:
     """Which success checks fail (state 1.5 s after the expert finished)."""
-    pos = {k: e[f"{k}_pos"][i:i + 1] for k in NAMES}
-    quat = {k: e[f"{k}_quat"][i:i + 1] for k in NAMES}
+    pos = {k: e[f"{k}_pos"][i:i + 1] for k in ALL}
+    quat = {k: e[f"{k}_quat"][i:i + 1] for k in ALL}
     zone = {k: e[f"{k}_goal_xy"][i:i + 1] for k in NAMES if f"{k}_goal_xy" in e}
     _, checks = task_success(pos, quat, e["tcp_pos"][i:i + 1], zone, LAYOUT, torch)
     return {"failed_checks": [k for k, v in checks.items() if not bool(v[0])],
-            "positions_mm": {k: [round(float(v) * 1000, 1) for v in pos[k][0]] for k in NAMES}}
+            "positions_mm": {k: [round(float(v) * 1000, 1) for v in pos[k][0]] for k in ALL}}
 
 
 def start_episode(i: int, obs) -> None:
@@ -151,7 +200,7 @@ def end_episode(i: int, outcome: str, steps: int) -> None:
         meta = {"task": LAYOUT["instruction"]["en"], "success": outcome == "success", "outcome": outcome,
                 "attempt": attempt_of[i], "seed": args.seed, "ood": args.ood, "expert_params": asdict(ex.params),
                 "expert_failure": ex.failure_reason, "regrasps": ex.regrasps, "taskspec": LAYOUT["from_taskspec"],
-                "layout": LAYOUT["task_id"], "gestures": ["pick_place_box"] * len(plans)}
+                "layout": LAYOUT["task_id"], "gestures": [gesture_name(LAYOUT, k) for k in NAMES]}
         if outcome == "success" or not args.record:
             w.keep(meta)
         else:
@@ -171,6 +220,7 @@ while app.is_running():
     goals = torch.zeros(n, 3, device=env.device)
     yaws = torch.zeros(n, device=env.device)
     tilts = torch.zeros(n, device=env.device)
+    approach = torch.tensor([[0.0, 0.0, -1.0]], device=env.device).repeat(n, 1)
     phase_idx, step_idx = [0] * n, [0] * n
     joint_goals: dict[int, torch.Tensor] = {}
     for i in range(n):
@@ -179,23 +229,25 @@ while app.is_running():
             joint_goals[i] = torch.as_tensor(cmd.joint_goal, device=env.device, dtype=torch.float32)
         goals[i] = torch.as_tensor(cmd.tcp_goal, device=env.device, dtype=torch.float32) + origins[i]
         yaws[i], tilts[i] = cmd.yaw, cmd.tilt_weight
+        if cmd.approach is not None:
+            approach[i] = torch.as_tensor(cmd.approach, device=env.device, dtype=torch.float32)
         target_g = torch.tensor(cmd.gripper, device=env.device)
         grip_cmd[i] = grip_cmd[i] + torch.clamp(target_g - grip_cmd[i], -GRIPPER_SPEED * DT, GRIPPER_SPEED * DT)
         phase_idx[i], step_idx[i] = PHASES.index(cmd.phase), experts[i].step_index
-    arm_q = ik.compute(goals, yaws, tilts)
+    arm_q = ik.compute(goals, yaws, tilts, approach)
     for i, qg in joint_goals.items():
         arm_q[i] = qg
         ik.set_command([i], qg)
     action = torch.cat([arm_q, grip_cmd.unsqueeze(1)], dim=1)
     for i in range(n):
         if writers[i] is not None:
-            extras = {f"{k}_{f}": e[f"{k}_{f}"][i].cpu().numpy() for k in NAMES for f in ("pos", "quat")}
+            extras = {f"{k}_{f}": e[f"{k}_{f}"][i].cpu().numpy() for k in ALL for f in ("pos", "quat")}
             writers[i].add(
                 {"front": obs["policy"]["front"][i].cpu().numpy(), "wrist": obs["policy"]["wrist"][i].cpu().numpy()},
                 state=obs["policy"]["joint_pos"][i].cpu().numpy(), action=action[i].cpu().numpy(),
                 tcp_pos=e["tcp_pos"][i].cpu().numpy(), phase=np.int16(phase_idx[i]), step=np.int16(step_idx[i]),
                 cmd_yaw=np.float32(yaws[i].item()), ik_pos_err=np.float32(ik.last_pos_err[i].item()),
-                ik_tilt=np.float32(ik.last_tilt[i].item()), **extras)
+                ik_tilt=np.float32(ik.last_tilt[i].item()), **extras, **wrist_clearance(i))
     obs, _, terminated, truncated, _ = env.step(action)
     tm = env.termination_manager
     succ = tm.get_term("success")
