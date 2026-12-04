@@ -2,7 +2,7 @@
 Test Mujoco Camera with mjviser
 """
 import mujoco
-from mjviser import Viewer
+from mjviser import Viewer # type:ignore
 
 
 def render_fn():
