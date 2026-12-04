@@ -171,6 +171,13 @@ def set_trial(trial) -> dict:
     """Force this trial's cube/target offsets, re-seed the other randomizations, reset."""
     c, t = trial["cube"], trial["target"]
     em = env.event_manager
+    if trial.get("absolute"):  # real-look scene: cube and zone placed together by the `place` event
+        cfg_p = em.get_term_cfg("place")
+        cfg_p.params["fixed"] = {"cube": (c["x"], c["y"], c["yaw"]), "target": (t["x"], t["y"])}
+        em.set_term_cfg("place", cfg_p)
+        torch.manual_seed(args.seed * 1000 + trial["trial"])
+        obs, _ = env.reset()
+        return obs
     cube_cfg = em.get_term_cfg("cube")
     cube_cfg.params["pose_range"] = {"x": (c["x"], c["x"]), "y": (c["y"], c["y"]), "yaw": (c["yaw"], c["yaw"])}
     em.set_term_cfg("cube", cube_cfg)
@@ -183,7 +190,18 @@ def set_trial(trial) -> dict:
 
 
 agent = ExpertAgent() if args.agent == "expert" else PolicyAgent()
-trials = M.make_trials(args.n_train, args.n_ood, args.seed)
+if args.variant == "real":
+    import math as _m
+
+    from cta_learn.sim.tasks import pick_place_real as R
+
+    trials = M.make_trials_region(
+        args.n_train, args.n_ood, args.seed, R.WORKSPACE,
+        {"x": (R.WORKSPACE["x"][0] - 0.02, R.WORKSPACE["x"][1] + 0.02), "y": (R.WORKSPACE["y"][0] - 0.02, R.WORKSPACE["y"][1] + 0.02)},
+        R.CUBE_YAW, (-_m.radians(60), _m.radians(60)), R.MIN_SEPARATION,
+    )
+else:
+    trials = M.make_trials(args.n_train, args.n_ood, args.seed)
 if args.trials:
     unknown = set(args.trials) - {t["trial"] for t in trials}
     if unknown:
@@ -234,7 +252,8 @@ for trial in trials:
            "final_cube_z_m": round(cube_z[-1], 4), "final_tcp_cube_m": round(last_tcp_cube, 4),
            "final_cube_target_xy_m": round(float(np.linalg.norm(last_cube_xy - target_xy)), 4),
            "cube0_offset_err_mm": round(1000 * float(np.linalg.norm(
-               cube0[:2] - (np.array(CUBE_NOMINAL) + [trial["cube"]["x"], trial["cube"]["y"]]))), 2)}
+               cube0[:2] - ((0.0, 0.0) if trial.get("absolute") else np.array(CUBE_NOMINAL))
+               - [trial["cube"]["x"], trial["cube"]["y"]])), 2)}
     if args.agent == "expert":
         rec["expert_phase"] = agent.expert.phase
         rec["expert_regrasps"] = agent.expert.regrasps

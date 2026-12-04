@@ -1,0 +1,23 @@
+{
+  "task_id": "pousser_contre_butee",
+  "instruction": {"fr": "Pousse la plaque contre la butée.", "en": "Push the plate against the stop."},
+  "frame": "hand-written (no video): robot env frame of the CTA-SO101 scenes, base at the origin, workspace +x, table top z = 0 (m, deg)",
+  "objects": [
+    {"id": "plaque", "shape": "box", "size_m": [0.06, 0.045, 0.02], "mass_kg": 0.05,
+     "initial": {"x": 0.22, "y": 0.0, "yaw_deg": 0.0, "posture": "lying", "z_base": 0.0},
+     "description": "plate 60 x 45 x 20 mm: 45 mm, too wide for the gripper (35 mm max)"},
+    {"id": "butee", "shape": "box", "size_m": [0.12, 0.03, 0.015], "mass_kg": 0.2,
+     "initial": {"x": 0.305, "y": 0.0, "yaw_deg": 90.0, "posture": "on_edge", "z_base": 0.0},
+     "description": "fence 120 x 15 x 30 mm clamped to the table, its long side across the push", "fixture": true}
+  ],
+  "steps": [
+    {"index": 0, "object": "plaque", "hand": "unknown", "hand_confidence": 0.0, "t_grasp": 1.0, "t_release": 4.0, "phases": [],
+     "goal": {"pose": {"x": 0.2675, "y": 0.0, "yaw_deg": 0.0, "posture": "lying", "z_base": 0.0},
+              "relation": {"type": "pushed_against", "ref": "butee", "face": "+y"},
+              "tolerance_xy_m": 0.003, "tolerance_yaw_deg": 10.0}}
+  ],
+  "success": ["plaque on the table, flat against the +y face of the fence (it looks at the robot) (gap < 3 mm, aligned within 10 deg), released"],
+  "signals": {},
+  "source": {"hand_written": true, "date": "2026-11-26", "why": "gesture library: push against a stop (no grasp)"},
+  "schema_version": "0.3"
+}

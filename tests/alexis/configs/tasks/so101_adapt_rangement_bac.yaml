@@ -1,0 +1,17 @@
+# Adaptation of the bin task to the SO-101 (reviewed by a human; read by cta_learn.retarget.layout).
+# Hand-written TaskSpec at robot scale (2026-11-26, « fais déposer dans un bac »): sizes kept as they are.
+#   cube 30 mm, 30 g (as the first cube task); bin clamped to the table (fixture), outside 100 x 80 x 40 mm,
+#   inside 94 x 74 mm, 37 mm deep (3 mm walls and floor). Both drawn again at every episode.
+objects:
+  cube:
+    size_m: [0.03, 0.03, 0.03]
+    mass_kg: 0.03
+    start_xyyaw: [0.25, -0.07, 0.0]
+    range: [0.025, 0.03, 0.7854]
+    range_ood: [0.035, 0.045, 0.7854]
+  bac:
+    size_m: [0.10, 0.08, 0.04]
+    mass_kg: 0.1
+    start_xyyaw: [0.20, 0.10, 0.0]
+    range: [0.015, 0.02, 0.5236]
+    range_ood: [0.02, 0.025, 0.7854]

@@ -53,4 +53,4 @@ def test_schema_01_is_read_and_upgraded(tmp_path):
     d["schema_version"] = "0.1"
     (tmp_path / "old.json").write_text(json.dumps(d), encoding="utf-8")
     spec = TaskSpec.load(tmp_path / "old.json")
-    assert spec.schema_version == SCHEMA_VERSION == "0.2"
+    assert spec.schema_version == SCHEMA_VERSION == "0.3"

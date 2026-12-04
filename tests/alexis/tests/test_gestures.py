@@ -40,7 +40,7 @@ def test_block_plan():
 def test_missing_gestures():
     lay = load("so101_cta_angle_block.yaml")
     lay["goals"]["angle_block"]["posture"] = "upright"
-    with pytest.raises(GestureMissing, match="turning a part over"):
+    with pytest.raises(GestureMissing, match="not a bar"):     # flip_up turns bars only (2026-11-26)
         plan_task(lay)
     lay = load("so101_cta_angle_block.yaml")
     lay["objects"]["angle_block"]["size_m"] = [0.06, 0.05, 0.025]

@@ -1,0 +1,14 @@
+# Turn a bar over (lying -> upright), hand-written at robot scale (2026-11-26, « Oui, retourner »).
+# Bar 60 x 25 x 25 mm starts LYING (kept: the library can now turn it over), goal: standing in the zone.
+objects:
+  barre:
+    size_m: [0.06, 0.025, 0.025]
+    mass_kg: 0.02
+    start_posture: lying
+    start_xyyaw: [0.22, -0.07, 0.0]
+    range: [0.02, 0.025, 0.5236]
+    range_ood: [0.03, 0.035, 0.7854]
+    # standing it up needs the gripper pointing forward (horizontal): the SO-101 only holds that pose 29-31 cm from
+    # its base, low enough to release the bar (configs/embodiments/so101_horizontal_envelope.json, measured
+    # 2026-11-26) -> the zone is moved straight ahead at 30 cm (the 21 cm default zone is refused by flip_up)
+    goal_xyyaw: [0.30, 0.0, 0.0]

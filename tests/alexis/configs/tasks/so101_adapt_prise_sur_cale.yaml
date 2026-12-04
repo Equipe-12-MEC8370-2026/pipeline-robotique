@@ -1,0 +1,12 @@
+# Pick from a support (top face), hand-written at robot scale (2026-11-26, « Prendre sur un support »).
+# Part 40 x 25 x 25 mm lying on a clamped block 60 x 50 x 35 mm (drawn at each episode); goal: the default place zone.
+objects:
+  piece:
+    size_m: [0.04, 0.025, 0.025]
+    mass_kg: 0.02
+  cale:
+    size_m: [0.06, 0.05, 0.035]
+    mass_kg: 0.1
+    start_xyyaw: [0.24, -0.06, 0.0]
+    range: [0.02, 0.025, 0.5236]
+    range_ood: [0.03, 0.035, 0.7854]
