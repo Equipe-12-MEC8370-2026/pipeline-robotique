@@ -1,0 +1,3 @@
+[submodule "tests/vincent/lerobot"]
+	path = tests/vincent/lerobot
+	url = https://github.com/VincentLafreniere1/lerobot.git
